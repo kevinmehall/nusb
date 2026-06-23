@@ -64,13 +64,13 @@ pub(crate) struct WebusbDevice {
 impl WebusbDevice {
     pub(crate) fn from_device_info(
         d: &DeviceInfo,
-    ) -> impl MaybeFuture<Output = Result<Arc<WebusbDevice>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<WebusbDevice>, Error>> + use<> {
         Self::from_js(d.device.clone())
     }
 
     pub fn from_js(
         device: UsbDevice,
-    ) -> impl MaybeFuture<Output = Result<Arc<WebusbDevice>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<WebusbDevice>, Error>> + use<> {
         WebFuture(async move {
             JsFuture::from(device.open())
                 .await
@@ -119,7 +119,7 @@ impl WebusbDevice {
     pub(crate) fn set_configuration(
         self: Arc<Self>,
         configuration: u8,
-    ) -> impl MaybeFuture<Output = Result<(), Error>> {
+    ) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         WebFuture(async move {
             JsFuture::from(self.device.select_configuration(configuration))
                 .await
@@ -128,7 +128,7 @@ impl WebusbDevice {
         })
     }
 
-    pub(crate) fn reset(self: Arc<Self>) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub(crate) fn reset(self: Arc<Self>) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         WebFuture(async move {
             JsFuture::from(self.device.reset())
                 .await
@@ -140,7 +140,7 @@ impl WebusbDevice {
     pub(crate) fn claim_interface(
         self: Arc<Self>,
         interface_number: u8,
-    ) -> impl MaybeFuture<Output = Result<Arc<WebusbInterface>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<WebusbInterface>, Error>> + use<> {
         WebFuture(async move {
             let Some(configuration) = self.device.configuration() else {
                 return Err(Error::new(ErrorKind::NotFound, "no active configuration"));
@@ -178,7 +178,7 @@ impl WebusbDevice {
     pub(crate) fn detach_and_claim_interface(
         self: Arc<Self>,
         interface_number: u8,
-    ) -> impl MaybeFuture<Output = Result<Arc<WebusbInterface>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<WebusbInterface>, Error>> + use<> {
         self.claim_interface(interface_number)
     }
 
@@ -186,7 +186,7 @@ impl WebusbDevice {
         self: Arc<Self>,
         control: ControlIn,
         _timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> + use<> {
         WebFuture(async move {
             let setup = UsbControlTransferParameters::new(
                 control.index,
@@ -210,7 +210,7 @@ impl WebusbDevice {
         self: Arc<Self>,
         control: ControlOut<'_>,
         _timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<(), TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<(), TransferError>> + use<> {
         let setup = UsbControlTransferParameters::new(
             control.index,
             control.recipient.into(),
@@ -343,7 +343,7 @@ impl WebusbInterface {
         self: Arc<Self>,
         control: ControlIn,
         _timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> + use<> {
         self.device.clone().control_in(control, _timeout)
     }
 
@@ -351,7 +351,7 @@ impl WebusbInterface {
         self: Arc<Self>,
         control: ControlOut<'_>,
         _timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<(), TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<(), TransferError>> + use<> {
         self.device.clone().control_out(control, _timeout)
     }
 
@@ -520,7 +520,7 @@ impl WebusbEndpoint {
         }
     }
 
-    pub(crate) fn clear_halt(&self) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub(crate) fn clear_halt(&self) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         let device = self.inner.interface.device.clone();
         let endpoint = self.inner.address;
         WebFuture(async move {

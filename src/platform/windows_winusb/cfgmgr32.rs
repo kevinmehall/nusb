@@ -99,7 +99,7 @@ impl DevInst {
         }
     }
 
-    pub fn children(&self) -> impl Iterator<Item = DevInst> {
+    pub fn children(&self) -> impl Iterator<Item = DevInst> + use<> {
         let mut node = self.first_child();
         iter::from_fn(move || {
             if let Some(n) = node {

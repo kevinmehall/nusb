@@ -60,7 +60,7 @@ fn guess_active_config(configs: &[Vec<u8>], dev: &IoKitDevice) -> Option<u8> {
 impl MacDevice {
     pub(crate) fn from_device_info(
         d: &DeviceInfo,
-    ) -> impl MaybeFuture<Output = Result<Arc<MacDevice>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<MacDevice>, Error>> + use<> {
         let registry_id = d.registry_id;
         let speed = d.speed;
         Blocking::new(move || {
@@ -181,7 +181,7 @@ impl MacDevice {
     pub(crate) fn set_configuration(
         self: Arc<Self>,
         configuration: u8,
-    ) -> impl MaybeFuture<Output = Result<(), Error>> {
+    ) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         Blocking::new(move || {
             self.require_open_exclusive()?;
             self.device
@@ -201,7 +201,7 @@ impl MacDevice {
         })
     }
 
-    pub(crate) fn reset(self: Arc<Self>) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub(crate) fn reset(self: Arc<Self>) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         Blocking::new(move || {
             self.require_open_exclusive()?;
             self.device.reset().map_err(|e| match e {
@@ -216,7 +216,7 @@ impl MacDevice {
     pub(crate) fn claim_interface(
         self: Arc<Self>,
         interface_number: u8,
-    ) -> impl MaybeFuture<Output = Result<Arc<MacInterface>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<MacInterface>, Error>> + use<> {
         Blocking::new(move || {
             let intf_service = self
                 .device
@@ -263,7 +263,7 @@ impl MacDevice {
     pub(crate) fn detach_and_claim_interface(
         self: Arc<Self>,
         interface: u8,
-    ) -> impl MaybeFuture<Output = Result<Arc<MacInterface>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<MacInterface>, Error>> + use<> {
         self.claim_interface(interface)
     }
 
@@ -271,7 +271,7 @@ impl MacDevice {
         self: Arc<Self>,
         data: ControlIn,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> + use<> {
         let timeout = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
 
         let mut t = TransferData::new();
@@ -302,7 +302,7 @@ impl MacDevice {
         self: Arc<Self>,
         data: ControlOut,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<(), TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<(), TransferError>> + use<> {
         let timeout = u32::try_from(timeout.as_millis()).unwrap_or(u32::MAX);
 
         let mut t = TransferData::new();
@@ -391,7 +391,7 @@ impl MacInterface {
     pub fn set_alt_setting(
         self: Arc<Self>,
         alt_setting: u8,
-    ) -> impl MaybeFuture<Output = Result<(), Error>> {
+    ) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         Blocking::new(move || {
             let mut state = self.state.lock().unwrap();
 
@@ -430,7 +430,7 @@ impl MacInterface {
         self: &Arc<Self>,
         data: ControlIn,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> + use<> {
         self.device.clone().control_in(data, timeout)
     }
 
@@ -438,7 +438,7 @@ impl MacInterface {
         self: &Arc<Self>,
         data: ControlOut,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<(), TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<(), TransferError>> + use<> {
         self.device.clone().control_out(data, timeout)
     }
 
@@ -477,7 +477,7 @@ impl MacInterface {
         })
     }
 
-    pub fn release(self: Arc<Self>) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub fn release(self: Arc<Self>) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         Blocking::new(move || {
             if let Some(this) = Arc::into_inner(self) {
                 // USBInterfaceClose only fails on disconnected devices, but we'll ignore
@@ -632,7 +632,7 @@ impl MacEndpoint {
         })
     }
 
-    pub(crate) fn clear_halt(&mut self) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub(crate) fn clear_halt(&mut self) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         let inner = self.inner.clone();
         Blocking::new(move || {
             debug!("Clear halt, endpoint {:02x}", inner.address);

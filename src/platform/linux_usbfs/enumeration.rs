@@ -84,7 +84,7 @@ impl SysfsPath {
         })?
     }
 
-    fn children(&self) -> impl Iterator<Item = SysfsPath> {
+    fn children(&self) -> impl Iterator<Item = SysfsPath> + use<> {
         fs::read_dir(&self.0)
             .ok()
             .into_iter()

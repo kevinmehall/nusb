@@ -210,7 +210,7 @@ pub struct IOCFPlugInInterfaceStruct {
 }
 pub type IOCFPlugInInterface = IOCFPlugInInterfaceStruct;
 
-extern "C" {
+unsafe extern "C" {
     pub fn CFUUIDGetUUIDBytes(uuid: CFUUIDRef) -> CFUUIDBytes;
 
     pub fn IOCreatePlugInInterfaceForService(

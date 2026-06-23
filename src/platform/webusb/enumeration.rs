@@ -116,7 +116,7 @@ fn selector_to_filters(selectors: &[DeviceSelector]) -> Vec<UsbDeviceFilter> {
             if let Some(protocol) = protocol {
                 filter.set_protocol_code(protocol);
             }
-            if let Some(ref serial_number) = serial_number {
+            if let Some(serial_number) = serial_number {
                 filter.set_serial_number(serial_number);
             }
             filter

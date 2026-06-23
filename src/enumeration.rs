@@ -336,7 +336,7 @@ impl DeviceInfo {
     #[doc(alias = "iManufacturer")]
     pub fn get_manufacturer_string(
         &self,
-    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         self.manufacturer_string.fetch()
     }
 
@@ -349,7 +349,9 @@ impl DeviceInfo {
     /// Get the product string descriptor.
     ///
     /// This will return a cached value if available, otherwise it will fetch the descriptor from the device or return `Ok(None)` if there is no string descriptor.
-    pub fn get_product_string(&self) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    pub fn get_product_string(
+        &self,
+    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         self.product_string.fetch()
     }
 
@@ -365,7 +367,7 @@ impl DeviceInfo {
     #[doc(alias = "iSerial")]
     pub fn get_serial_number_string(
         &self,
-    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         self.serial_number.fetch()
     }
 
@@ -409,7 +411,7 @@ impl DeviceInfo {
     }
 
     /// Open the device
-    pub fn open(&self) -> impl MaybeFuture<Output = Result<Device, Error>> {
+    pub fn open(&self) -> impl MaybeFuture<Output = Result<Device, Error>> + use<> {
         Device::open(self)
     }
 }
@@ -550,7 +552,9 @@ impl InterfaceInfo {
     ///
     /// This will return a cached value if available, otherwise it will fetch the descriptor from the device or return `Ok(None)` if there is no string descriptor.
     #[doc(alias = "iInterface")]
-    pub fn get_interface_string(&self) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    pub fn get_interface_string(
+        &self,
+    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         self.interface_string.fetch()
     }
 }
@@ -584,7 +588,7 @@ impl StringDescriptor {
         }
     }
 
-    pub fn fetch(&self) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    pub fn fetch(&self) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         match self {
             StringDescriptor::NotPresent => Either::Left(Ready(Ok(None))),
             StringDescriptor::Cached(s) => Either::Left(Ready(Ok(Some(s.clone())))),
@@ -1017,7 +1021,7 @@ impl Debug for DeviceSelector {
         if let Some(protocol) = protocol {
             s.field("protocol", &format_args!("0x{protocol:02X}"));
         }
-        if let Some(ref serial_number) = serial_number {
+        if let Some(serial_number) = serial_number {
             s.field("serial_number", serial_number);
         }
         s.finish()

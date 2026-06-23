@@ -81,11 +81,13 @@ pub struct WCStr([u16]);
 
 impl WCStr {
     pub unsafe fn from_ptr<'a>(ptr: *const u16) -> &'a WCStr {
-        let mut len = 0;
-        while ptr.add(len).read() != 0 {
-            len += 1;
+        unsafe {
+            let mut len = 0;
+            while ptr.add(len).read() != 0 {
+                len += 1;
+            }
+            Self::from_slice_unchecked(slice::from_raw_parts(ptr, len + 1))
         }
-        Self::from_slice_unchecked(slice::from_raw_parts(ptr, len + 1))
     }
 
     unsafe fn from_slice_unchecked(s: &[u16]) -> &WCStr {

@@ -45,7 +45,7 @@ pub(crate) struct IoServiceIterator(IoObject);
 impl IoServiceIterator {
     // Safety: `handle` must be an IoIterator of IoService. Ownership is transferred.
     pub unsafe fn new(handle: u32) -> IoServiceIterator {
-        IoServiceIterator(IoObject::new(handle))
+        IoServiceIterator(unsafe { IoObject::new(handle) })
     }
 }
 

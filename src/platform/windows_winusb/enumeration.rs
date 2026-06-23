@@ -373,7 +373,7 @@ pub struct StringDescriptorRef {
 impl StringDescriptorRef {
     pub fn fetch(
         &self,
-    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + IntoFuture<IntoFuture: Unpin>
+    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + IntoFuture<IntoFuture: Unpin> + use<>
     {
         let dev = self.devinst;
         let index = self.index;

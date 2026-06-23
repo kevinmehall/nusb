@@ -82,7 +82,7 @@ impl LinuxDevice {
     #[cfg(not(target_os = "android"))]
     pub(crate) fn from_device_info(
         d: &DeviceInfo,
-    ) -> impl MaybeFuture<Output = Result<Arc<LinuxDevice>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<LinuxDevice>, Error>> + use<> {
         use rustix::fs::{Mode, OFlags};
 
         let busnum = d.busnum();
@@ -112,7 +112,7 @@ impl LinuxDevice {
     #[cfg(target_os = "android")]
     pub(crate) fn from_device_info(
         _d: &DeviceInfo,
-    ) -> impl MaybeFuture<Output = Result<Arc<LinuxDevice>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<LinuxDevice>, Error>> + use<> {
         Blocking::new(move || unimplemented!())
     }
 
@@ -392,7 +392,7 @@ impl LinuxDevice {
         self: Arc<Self>,
         data: ControlOut,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<(), TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<(), TransferError>> + use<> {
         let t = TransferData::new_control_out(data);
         TransferFuture::new(self, t, |device, t| device.submit_timeout(t, timeout)).map(|t| {
             t.status()?;
@@ -645,7 +645,7 @@ impl LinuxInterface {
         &self,
         data: ControlIn,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> + use<> {
         self.device.clone().control_in(data, timeout)
     }
 
@@ -653,7 +653,7 @@ impl LinuxInterface {
         &self,
         data: ControlOut,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<(), TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<(), TransferError>> + use<> {
         self.device.clone().control_out(data, timeout)
     }
 
@@ -832,7 +832,7 @@ impl LinuxEndpoint {
         })
     }
 
-    pub(crate) fn clear_halt(&self) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub(crate) fn clear_halt(&self) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         let inner = self.inner.clone();
         Blocking::new(move || {
             let endpoint = inner.address;
