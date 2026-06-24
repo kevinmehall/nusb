@@ -23,20 +23,16 @@ use crate::{
 use super::iokit::{IoService, IoServiceIterator};
 /// IOKit class name for PCI USB XHCI high-speed controllers (USB 3.0+)
 #[allow(non_upper_case_globals)]
-const kAppleUSBXHCI: *const ::std::os::raw::c_char =
-    b"AppleUSBXHCI\x00" as *const [u8; 13usize] as *const ::std::os::raw::c_char;
+const kAppleUSBXHCI: *const ::std::os::raw::c_char = c"AppleUSBXHCI".as_ptr();
 /// IOKit class name for PCI USB EHCI high-speed controllers (USB 2.0)
 #[allow(non_upper_case_globals)]
-const kAppleUSBEHCI: *const ::std::os::raw::c_char =
-    b"AppleUSBEHCI\x00" as *const [u8; 13usize] as *const ::std::os::raw::c_char;
+const kAppleUSBEHCI: *const ::std::os::raw::c_char = c"AppleUSBEHCI".as_ptr();
 /// IOKit class name for PCI USB OHCI full-speed controllers (USB 1.1)
 #[allow(non_upper_case_globals)]
-const kAppleUSBOHCI: *const ::std::os::raw::c_char =
-    b"AppleUSBOHCI\x00" as *const [u8; 13usize] as *const ::std::os::raw::c_char;
+const kAppleUSBOHCI: *const ::std::os::raw::c_char = c"AppleUSBOHCI".as_ptr();
 /// IOKit class name for virtual internal controller (T2 chip)
 #[allow(non_upper_case_globals)]
-const kAppleUSBVHCI: *const ::std::os::raw::c_char =
-    b"AppleUSBVHCI\x00" as *const [u8; 13usize] as *const ::std::os::raw::c_char;
+const kAppleUSBVHCI: *const ::std::os::raw::c_char = c"AppleUSBVHCI".as_ptr();
 
 fn usb_service_iter() -> Result<IoServiceIterator, Error> {
     unsafe {
