@@ -4,7 +4,7 @@ use std::{
     mem::ManuallyDrop,
     ops::{Deref, DerefMut},
     pin::Pin,
-    ptr::{addr_of_mut, NonNull},
+    ptr::NonNull,
     sync::{
         atomic::{AtomicU8, Ordering},
         Arc, Mutex,
@@ -206,7 +206,7 @@ impl<P> Pending<P> {
     fn state(&self) -> &AtomicU8 {
         // Get state without dereferencing as `TransferInner`, because
         // its `platform_data` may be mutably aliased.
-        unsafe { &*addr_of_mut!((*self.ptr.as_ptr()).state) }
+        unsafe { &*(&raw const (*self.ptr.as_ptr()).state) }
     }
 
     pub fn is_complete(&self) -> bool {

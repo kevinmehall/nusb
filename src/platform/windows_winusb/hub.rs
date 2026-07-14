@@ -2,7 +2,7 @@ use std::{
     ffi::c_void,
     mem::{self, offset_of, MaybeUninit},
     os::windows::prelude::OwnedHandle,
-    ptr::{addr_of, null_mut},
+    ptr::null_mut,
     slice,
     time::Duration,
 };
@@ -240,7 +240,7 @@ impl HubHandle {
                     TRUE,
                 ) == TRUE
                 {
-                    let start = addr_of!(buf.req.Data[0]);
+                    let start = &raw const buf.req.Data[0];
                     let len = bytes_returned as usize - offset_of!(DescriptorRequest, req.Data);
                     let vec = slice::from_raw_parts(start, len).to_owned();
                     return Ok(vec);
