@@ -64,7 +64,7 @@ impl From<Error> for io::Error {
     fn from(err: Error) -> Self {
         let kind = match err.kind {
             ErrorKind::Disconnected => io::ErrorKind::NotConnected,
-            ErrorKind::Busy => io::ErrorKind::Other, // TODO: ResourceBusy
+            ErrorKind::Busy => io::ErrorKind::ResourceBusy,
             ErrorKind::PermissionDenied => io::ErrorKind::PermissionDenied,
             ErrorKind::NotFound => io::ErrorKind::NotFound,
             ErrorKind::Unsupported => io::ErrorKind::Unsupported,
