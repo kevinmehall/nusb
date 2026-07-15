@@ -497,14 +497,13 @@ unsafe impl Sync for WindowsInterface {}
 
 impl Drop for WindowsInterface {
     fn drop(&mut self) {
+        let intf = self.interface_number;
+
         // The WinUSB handle for the first interface is owned by WinusbFileHandle
         // because it is used to open subsequent interfaces.
-        let is_first_interface = self.interface_number == self.first_interface_number;
+        let is_first_interface = intf == self.first_interface_number;
         if !is_first_interface {
-            log::debug!(
-                "Closing WinUSB handle for associated interface {}",
-                self.interface_number
-            );
+            log::debug!("Closing WinUSB handle for associated interface {intf}");
             unsafe {
                 WinUsb_Free(self.winusb_handle);
             }
@@ -515,18 +514,12 @@ impl Drop for WindowsInterface {
             panic!("missing handle that should be open")
         };
 
-        entry
-            .get_mut()
-            .claimed_interfaces
-            .clear(self.interface_number);
+        entry.get_mut().claimed_interfaces.clear(intf);
 
         if entry.get().claimed_interfaces.is_empty() {
             entry.remove();
         } else if is_first_interface {
-            log::debug!(
-                "Released interface {}, but retaining handle for shared use",
-                self.interface_number
-            );
+            log::debug!("Released interface {intf}, but retaining shared handle");
         }
     }
 }
