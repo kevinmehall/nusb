@@ -485,7 +485,7 @@ impl MacInterface {
                 drop(this);
                 Ok(())
             } else {
-                return Err(Error::new(ErrorKind::Busy, "interface is still in use"));
+                Err(Error::new(ErrorKind::Busy, "interface is still in use"))
             }
         })
     }

@@ -387,7 +387,7 @@ impl WebusbInterface {
                     .map_err(js_value_to_error)?;
                 Ok(())
             } else {
-                return Err(Error::new(ErrorKind::Busy, "interface is still in use"));
+                Err(Error::new(ErrorKind::Busy, "interface is still in use"))
             }
         })
     }
