@@ -11,6 +11,8 @@ mod enumeration;
 
 #[cfg(not(target_os = "android"))]
 pub use enumeration::{list_buses, list_devices, SysfsPath};
+#[cfg(not(target_os = "android"))]
+pub(crate) use enumeration::{probe_device, SysfsErrorKind};
 
 #[cfg(not(target_os = "android"))]
 mod hotplug;

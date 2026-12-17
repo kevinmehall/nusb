@@ -111,6 +111,32 @@ pub struct DeviceInfo {
 }
 
 impl DeviceInfo {
+    /// Get a `DeviceInfo` for a sysfs path.
+    ///
+    /// This opens a sysfs path (usually `/sys/bus/usb/devices/<device>`) and returns the `DeviceInfo` for that usb device.
+    ///
+    /// This can be used if the sysfs path is known from some other sources of enumeration/config.
+    ///
+    /// ### Example
+    ///
+    /// Open device `7-1`:
+    ///
+    /// ```no_run
+    ///
+    /// let device_info = nusb::DeviceInfo::from_sysfs_path("/sys/bus/usb/devices/7-1").unwrap();
+    /// ```
+    #[cfg(any(docsrs, target_os = "linux"))]
+    pub fn from_sysfs_path(path: impl Into<std::path::PathBuf>) -> Result<Self, std::io::Error> {
+        crate::platform::probe_device(SysfsPath(path.into())).map_err(|e| match e.1 {
+            crate::platform::SysfsErrorKind::Io(e) => e,
+            crate::platform::SysfsErrorKind::Parse(s) => {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, s)
+            }
+        })
+    }
+}
+
+impl DeviceInfo {
     /// Opaque identifier for the device.
     pub fn id(&self) -> DeviceId {
         #[cfg(target_os = "windows")]
