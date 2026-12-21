@@ -1,6 +1,5 @@
 use std::{
     ffi::{OsStr, OsString},
-    future::IntoFuture,
     num::NonZeroU8,
     time::Duration,
 };
@@ -371,10 +370,7 @@ pub struct StringDescriptorRef {
     index: NonZeroU8,
 }
 impl StringDescriptorRef {
-    pub fn fetch(
-        &self,
-    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + IntoFuture<IntoFuture: Unpin>
-    {
+    pub fn fetch(&self) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         let dev = self.devinst;
         let index = self.index;
         Blocking::new(move || {

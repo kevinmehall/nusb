@@ -31,7 +31,8 @@ pub struct StringDescriptorRef(std::convert::Infallible);
 impl StringDescriptorRef {
     pub fn fetch(
         &self,
-    ) -> impl crate::MaybeFuture<Output = Result<Option<String>, crate::Error>> + Unpin {
+    ) -> impl crate::MaybeFuture<Output = Result<Option<String>, crate::Error>> + Unpin + use<>
+    {
         #[expect(unreachable_code)]
         crate::maybe_future::Ready(match self.0 {})
     }

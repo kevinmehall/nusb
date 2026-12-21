@@ -71,7 +71,7 @@ pub(crate) struct WindowsDevice {
 impl WindowsDevice {
     pub(crate) fn from_device_info(
         d: &DeviceInfo,
-    ) -> impl MaybeFuture<Output = Result<Arc<WindowsDevice>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<WindowsDevice>, Error>> + use<> {
         let instance_id = d.instance_id.clone();
         let devinst = d.devinst;
         Blocking::new(move || {
@@ -139,7 +139,7 @@ impl WindowsDevice {
     pub(crate) fn set_configuration(
         &self,
         _configuration: u8,
-    ) -> impl MaybeFuture<Output = Result<(), Error>> {
+    ) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         Ready(Err(Error::new(
             ErrorKind::Unsupported,
             "set_configuration not supported by WinUSB",
@@ -152,7 +152,7 @@ impl WindowsDevice {
         desc_index: u8,
         language_id: u16,
         timeout: std::time::Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> + use<> {
         Blocking::new(move || {
             fn to_transfer_error(e: Error) -> TransferError {
                 if e.kind() == ErrorKind::Disconnected {
@@ -170,7 +170,7 @@ impl WindowsDevice {
         })
     }
 
-    pub(crate) fn reset(&self) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub(crate) fn reset(&self) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         Ready(Err(Error::new(
             ErrorKind::Unsupported,
             "reset not supported by WinUSB",
@@ -180,7 +180,7 @@ impl WindowsDevice {
     pub(crate) fn claim_interface(
         self: Arc<Self>,
         interface_number: u8,
-    ) -> impl MaybeFuture<Output = Result<Arc<WindowsInterface>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<WindowsInterface>, Error>> + use<> {
         Blocking::new(move || {
             let driver = get_driver_name(self.devinst);
 
@@ -229,7 +229,7 @@ impl WindowsDevice {
     pub(crate) fn detach_and_claim_interface(
         self: Arc<Self>,
         interface: u8,
-    ) -> impl MaybeFuture<Output = Result<Arc<WindowsInterface>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Arc<WindowsInterface>, Error>> + use<> {
         self.claim_interface(interface)
     }
 }
@@ -453,7 +453,7 @@ unsafe extern "system" fn timer_callback(
     context: *mut c_void,
     _timer: PTP_TIMER,
 ) {
-    let transfer = &*(context as *const TransferData);
+    let transfer = unsafe { &*(context as *const TransferData) };
     debug!(
         "Transfer {context:?} timeout on endpoint 0x{:02X}",
         transfer.endpoint
@@ -497,14 +497,13 @@ unsafe impl Sync for WindowsInterface {}
 
 impl Drop for WindowsInterface {
     fn drop(&mut self) {
+        let intf = self.interface_number;
+
         // The WinUSB handle for the first interface is owned by WinusbFileHandle
         // because it is used to open subsequent interfaces.
-        let is_first_interface = self.interface_number == self.first_interface_number;
+        let is_first_interface = intf == self.first_interface_number;
         if !is_first_interface {
-            log::debug!(
-                "Closing WinUSB handle for associated interface {}",
-                self.interface_number
-            );
+            log::debug!("Closing WinUSB handle for associated interface {intf}");
             unsafe {
                 WinUsb_Free(self.winusb_handle);
             }
@@ -515,18 +514,12 @@ impl Drop for WindowsInterface {
             panic!("missing handle that should be open")
         };
 
-        entry
-            .get_mut()
-            .claimed_interfaces
-            .clear(self.interface_number);
+        entry.get_mut().claimed_interfaces.clear(intf);
 
         if entry.get().claimed_interfaces.is_empty() {
             entry.remove();
         } else if is_first_interface {
-            log::debug!(
-                "Released interface {}, but retaining handle for shared use",
-                self.interface_number
-            );
+            log::debug!("Released interface {intf}, but retaining shared handle");
         }
     }
 }
@@ -536,7 +529,7 @@ impl WindowsInterface {
         self: Arc<Self>,
         data: ControlIn,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> + use<> {
         let mut t = TransferData::new(self.clone(), 0x80);
         t.set_buffer(Buffer::new(data.length as usize));
 
@@ -559,7 +552,7 @@ impl WindowsInterface {
         self: Arc<Self>,
         data: ControlOut,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<(), TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<(), TransferError>> + use<> {
         let mut t = TransferData::new(self.clone(), 0x00);
         t.set_buffer(Buffer::from(data.data.to_vec()));
 
@@ -580,7 +573,7 @@ impl WindowsInterface {
     pub fn set_alt_setting(
         self: Arc<Self>,
         alt_setting: u8,
-    ) -> impl MaybeFuture<Output = Result<(), Error>> {
+    ) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         Blocking::new(move || unsafe {
             let mut state = self.state.lock().unwrap();
             if !state.endpoints.is_empty() {
@@ -820,7 +813,7 @@ impl WindowsInterface {
                 drop(this);
                 Ok(())
             } else {
-                return Err(Error::new(ErrorKind::Busy, "interface is still in use"));
+                Err(Error::new(ErrorKind::Busy, "interface is still in use"))
             }
         })
     }
@@ -904,7 +897,7 @@ impl WindowsEndpoint {
         })
     }
 
-    pub(crate) fn clear_halt(&mut self) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub(crate) fn clear_halt(&mut self) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         let inner = self.inner.clone();
         Blocking::new(move || {
             let endpoint = inner.address;

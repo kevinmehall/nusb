@@ -10,7 +10,7 @@ fn main() {
     let di = nusb::list_devices()
         .wait()
         .unwrap()
-        .find(|d| d.vendor_id() == 0x59e3 && d.product_id() == 0x0a23)
+        .find(|d| d.vendor_id() == 0x59e3 && d.product_id() == 0x00aa)
         .expect("device should be connected");
 
     println!("Device info: {di:?}");
@@ -25,7 +25,7 @@ fn main() {
                 ControlOut {
                     control_type: ControlType::Vendor,
                     recipient: Recipient::Device,
-                    request: 0x81,
+                    request: 0x03,
                     value: 0x9999,
                     index: 0x9999,
                     data: &[1, 2, 3, 4],
@@ -40,10 +40,10 @@ fn main() {
                 ControlIn {
                     control_type: ControlType::Vendor,
                     recipient: Recipient::Device,
-                    request: 0x81,
+                    request: 0x03,
                     value: 0x9999,
                     index: 0x9999,
-                    length: 256,
+                    length: 16,
                 },
                 Duration::from_millis(100),
             )
@@ -59,10 +59,10 @@ fn main() {
             ControlOut {
                 control_type: ControlType::Vendor,
                 recipient: Recipient::Device,
-                request: 0x81,
+                request: 0x03,
                 value: 0x9999,
                 index: 0x9999,
-                data: &[1, 2, 3, 4],
+                data: &[4, 3, 2, 1],
             },
             Duration::from_millis(100),
         )
@@ -74,10 +74,10 @@ fn main() {
             ControlIn {
                 control_type: ControlType::Vendor,
                 recipient: Recipient::Device,
-                request: 0x81,
+                request: 0x03,
                 value: 0x9999,
                 index: 0x9999,
-                length: 256,
+                length: 16,
             },
             Duration::from_millis(100),
         )

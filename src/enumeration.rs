@@ -22,14 +22,7 @@ pub struct DeviceId(pub(crate) crate::platform::DeviceId);
 
 /// Information about a device that can be obtained without opening it.
 ///
-/// `DeviceInfo` is returned by [`list_devices`][crate::list_devices].
-///
-/// ### Platform-specific notes
-///
-/// * Some fields are platform-specific
-///     * Linux: `sysfs_path`, `busnum`
-///     * Windows: `instance_id`, `parent_instance_id`, `port_number`, `driver`
-///     * macOS: `registry_id`, `location_id`
+/// `DeviceInfo` is returned by [`list_devices`][crate::list_devices] or [`request_device`][crate::request_device].
 #[derive(Clone)]
 pub struct DeviceInfo {
     #[cfg(target_os = "linux")]
@@ -111,32 +104,11 @@ pub struct DeviceInfo {
 }
 
 impl DeviceInfo {
-    /// Get a `DeviceInfo` for a sysfs path.
-    ///
-    /// This opens a sysfs path (usually `/sys/bus/usb/devices/<device>`) and returns the `DeviceInfo` for that usb device.
-    ///
-    /// This can be used if the sysfs path is known from some other sources of enumeration/config.
-    ///
-    /// ### Example
-    ///
-    /// Open device `7-1`:
-    ///
-    /// ```no_run
-    ///
-    /// let device_info = nusb::DeviceInfo::from_sysfs_path("/sys/bus/usb/devices/7-1").unwrap();
-    /// ```
-    #[cfg(any(docsrs, target_os = "linux"))]
-    pub fn from_sysfs_path(path: impl Into<std::path::PathBuf>) -> Result<Self, std::io::Error> {
-        crate::platform::probe_device(SysfsPath(path.into())).map_err(|e| match e.1 {
-            crate::platform::SysfsErrorKind::Io(e) => e,
-            crate::platform::SysfsErrorKind::Parse(s) => {
-                std::io::Error::new(std::io::ErrorKind::InvalidData, s)
-            }
-        })
+    /// Open the device
+    pub fn open(&self) -> impl MaybeFuture<Output = Result<Device, Error>> + use<> {
+        Device::open(self)
     }
-}
 
-impl DeviceInfo {
     /// Opaque identifier for the device.
     pub fn id(&self) -> DeviceId {
         #[cfg(target_os = "windows")]
@@ -163,44 +135,6 @@ impl DeviceInfo {
         }
     }
 
-    /// *(Linux-only)* Sysfs path for the device.
-    #[cfg(any(docsrs, target_os = "linux"))]
-    pub fn sysfs_path(&self) -> &std::path::Path {
-        &self.path.0
-    }
-
-    /// *(Linux-only)* Bus number.
-    ///
-    /// On Linux, the `bus_id` is an integer and this provides the value as `u8`.
-    #[cfg(any(docsrs, target_os = "linux"))]
-    pub fn busnum(&self) -> u8 {
-        self.busnum
-    }
-
-    /// *(Windows-only)* Instance ID path of this device
-    #[cfg(any(docsrs, target_os = "windows"))]
-    pub fn instance_id(&self) -> &OsStr {
-        &self.instance_id
-    }
-
-    /// *(Windows-only)* Location paths property
-    #[cfg(any(docsrs, target_os = "windows"))]
-    pub fn location_paths(&self) -> &[OsString] {
-        &self.location_paths
-    }
-
-    /// *(Windows-only)* Instance ID path of the parent hub
-    #[cfg(any(docsrs, target_os = "windows"))]
-    pub fn parent_instance_id(&self) -> &OsStr {
-        &self.parent_instance_id
-    }
-
-    /// *(Windows-only)* Port number
-    #[cfg(any(docsrs, target_os = "windows"))]
-    pub fn port_number(&self) -> u32 {
-        self.port_number
-    }
-
     /// Path of port numbers identifying the port where the device is connected.
     ///
     /// Together with the bus ID, it identifies a physical port. The path is
@@ -216,24 +150,6 @@ impl DeviceInfo {
     ))]
     pub fn port_chain(&self) -> &[u8] {
         &self.port_chain
-    }
-
-    /// *(Windows-only)* Driver associated with the device as a whole
-    #[cfg(any(docsrs, target_os = "windows"))]
-    pub fn driver(&self) -> Option<&str> {
-        self.driver.as_deref()
-    }
-
-    /// *(macOS-only)* IOKit Location ID
-    #[cfg(any(docsrs, target_os = "macos"))]
-    pub fn location_id(&self) -> u32 {
-        self.location_id
-    }
-
-    /// *(macOS-only)* IOKit [Registry Entry ID](https://developer.apple.com/documentation/iokit/1514719-ioregistryentrygetregistryentryi?language=objc)
-    #[cfg(any(docsrs, target_os = "macos"))]
-    pub fn registry_entry_id(&self) -> u64 {
-        self.registry_id
     }
 
     /// Identifier for the bus / host controller where the device is connected.
@@ -336,7 +252,7 @@ impl DeviceInfo {
     #[doc(alias = "iManufacturer")]
     pub fn get_manufacturer_string(
         &self,
-    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         self.manufacturer_string.fetch()
     }
 
@@ -349,7 +265,9 @@ impl DeviceInfo {
     /// Get the product string descriptor.
     ///
     /// This will return a cached value if available, otherwise it will fetch the descriptor from the device or return `Ok(None)` if there is no string descriptor.
-    pub fn get_product_string(&self) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    pub fn get_product_string(
+        &self,
+    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         self.product_string.fetch()
     }
 
@@ -365,7 +283,7 @@ impl DeviceInfo {
     #[doc(alias = "iSerial")]
     pub fn get_serial_number_string(
         &self,
-    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         self.serial_number.fetch()
     }
 
@@ -407,10 +325,80 @@ impl DeviceInfo {
                         && s.protocol.is_none_or(|p| i.protocol == p)
                 }))
     }
+}
 
-    /// Open the device
-    pub fn open(&self) -> impl MaybeFuture<Output = Result<Device, Error>> {
-        Device::open(self)
+#[cfg(any(docsrs, target_os = "linux"))]
+impl DeviceInfo {
+    /// Get a `DeviceInfo` for a sysfs path.
+    ///
+    /// This opens a provided sysfs path (usually
+    /// `/sys/bus/usb/devices/<device>`) and returns the `DeviceInfo` for that
+    /// USB device, allowing you to find a device in sysfs by some alternate
+    /// means and use it with `nusb`.
+    ///
+    /// ### Example
+    /// ```no_run
+    /// let device_info = nusb::DeviceInfo::from_sysfs_path("/sys/bus/usb/devices/7-1").unwrap();
+    /// ```
+    pub fn from_sysfs_path(path: impl Into<std::path::PathBuf>) -> Result<Self, std::io::Error> {
+        crate::platform::probe_device(SysfsPath(path.into())).map_err(|e| match e.1 {
+            crate::platform::SysfsErrorKind::Io(e) => e,
+            crate::platform::SysfsErrorKind::Parse(s) => {
+                std::io::Error::new(std::io::ErrorKind::InvalidData, s)
+            }
+        })
+    }
+    /// Sysfs path for the device.
+    pub fn sysfs_path(&self) -> &std::path::Path {
+        &self.path.0
+    }
+
+    /// Bus number.
+    ///
+    /// On Linux, the `bus_id` is an integer and this provides the value as `u8`.
+    pub fn busnum(&self) -> u8 {
+        self.busnum
+    }
+}
+
+#[cfg(any(docsrs, target_os = "windows"))]
+impl DeviceInfo {
+    /// Instance ID path of this device
+    pub fn instance_id(&self) -> &OsStr {
+        &self.instance_id
+    }
+
+    /// Location paths property
+    pub fn location_paths(&self) -> &[OsString] {
+        &self.location_paths
+    }
+
+    /// Instance ID path of the parent hub
+    pub fn parent_instance_id(&self) -> &OsStr {
+        &self.parent_instance_id
+    }
+
+    /// Port number
+    pub fn port_number(&self) -> u32 {
+        self.port_number
+    }
+
+    /// Driver associated with the device as a whole
+    pub fn driver(&self) -> Option<&str> {
+        self.driver.as_deref()
+    }
+}
+
+#[cfg(any(docsrs, target_os = "macos"))]
+impl DeviceInfo {
+    /// IOKit Location ID
+    pub fn location_id(&self) -> u32 {
+        self.location_id
+    }
+
+    /// IOKit [Registry Entry ID](https://developer.apple.com/documentation/iokit/1514719-ioregistryentrygetregistryentryi?language=objc)
+    pub fn registry_entry_id(&self) -> u64 {
+        self.registry_id
     }
 }
 
@@ -550,7 +538,9 @@ impl InterfaceInfo {
     ///
     /// This will return a cached value if available, otherwise it will fetch the descriptor from the device or return `Ok(None)` if there is no string descriptor.
     #[doc(alias = "iInterface")]
-    pub fn get_interface_string(&self) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    pub fn get_interface_string(
+        &self,
+    ) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         self.interface_string.fetch()
     }
 }
@@ -584,7 +574,7 @@ impl StringDescriptor {
         }
     }
 
-    pub fn fetch(&self) -> impl MaybeFuture<Output = Result<Option<String>, Error>> {
+    pub fn fetch(&self) -> impl MaybeFuture<Output = Result<Option<String>, Error>> + use<> {
         match self {
             StringDescriptor::NotPresent => Either::Left(Ready(Ok(None))),
             StringDescriptor::Cached(s) => Either::Left(Ready(Ok(Some(s.clone())))),
@@ -1017,7 +1007,7 @@ impl Debug for DeviceSelector {
         if let Some(protocol) = protocol {
             s.field("protocol", &format_args!("0x{protocol:02X}"));
         }
-        if let Some(ref serial_number) = serial_number {
+        if let Some(serial_number) = serial_number {
             s.field("serial_number", serial_number);
         }
         s.finish()

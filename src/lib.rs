@@ -295,13 +295,13 @@ pub fn list_devices() -> impl MaybeFuture<Output = Result<impl Iterator<Item = D
 /// Platform-specific notes:
 ///
 /// * **WebUSB**: This prompts the user for permission to access matching
-/// devices. If approved, the device selected by the user will be
-/// returned. If cancelled, returns `Ok(None)`. The browser requires
-/// [Transient User Activation] for this call: it must be called in response to
-/// a user action, not unprompted on page load.
+///   devices. If approved, the device selected by the user will be
+///   returned. If cancelled, returns `Ok(None)`. The browser requires
+///   [Transient User Activation] for this call: it must be called in response to
+///   a user action, not unprompted on page load.
 ///
 /// * On other platforms, this calls [`list_devices`] and finds an arbitrary
-/// device that matches the selector, returning `Ok(None)` if no matching device is found.
+///   device that matches the selector, returning `Ok(None)` if no matching device is found.
 ///
 /// [Transient User Activation]: https://developer.mozilla.org/en-US/docs/Web/Security/Defenses/User_activation
 #[cfg(any(

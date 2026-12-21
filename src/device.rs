@@ -58,7 +58,7 @@ impl Device {
         Device { backend }
     }
 
-    pub(crate) fn open(d: &DeviceInfo) -> impl MaybeFuture<Output = Result<Device, Error>> {
+    pub(crate) fn open(d: &DeviceInfo) -> impl MaybeFuture<Output = Result<Device, Error>> + use<> {
         platform::Device::from_device_info(d).map_ok(Device::wrap)
     }
 
@@ -88,7 +88,7 @@ impl Device {
     pub fn claim_interface(
         &self,
         interface: u8,
-    ) -> impl MaybeFuture<Output = Result<Interface, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Interface, Error>> + use<> {
         self.backend
             .clone()
             .claim_interface(interface)
@@ -103,7 +103,7 @@ impl Device {
     pub fn detach_and_claim_interface(
         &self,
         interface: u8,
-    ) -> impl MaybeFuture<Output = Result<Interface, Error>> {
+    ) -> impl MaybeFuture<Output = Result<Interface, Error>> + use<> {
         self.backend
             .clone()
             .detach_and_claim_interface(interface)
@@ -183,7 +183,7 @@ impl Device {
     pub fn set_configuration(
         &self,
         configuration: u8,
-    ) -> impl MaybeFuture<Output = Result<(), Error>> {
+    ) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         self.backend.clone().set_configuration(configuration)
     }
 
@@ -201,7 +201,7 @@ impl Device {
         desc_index: u8,
         language_id: u16,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, GetDescriptorError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, GetDescriptorError>> + use<> {
         #[cfg(target_os = "windows")]
         {
             let _ = timeout;
@@ -239,7 +239,8 @@ impl Device {
     pub fn get_string_descriptor_supported_languages(
         &self,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<impl Iterator<Item = u16>, GetDescriptorError>> {
+    ) -> impl MaybeFuture<Output = Result<impl Iterator<Item = u16> + use<>, GetDescriptorError>> + use<>
+    {
         self.get_descriptor(DESCRIPTOR_TYPE_STRING, 0, 0, timeout)
             .map(move |r| {
                 let data = r?;
@@ -270,7 +271,7 @@ impl Device {
         desc_index: NonZeroU8,
         language_id: u16,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<String, GetDescriptorError>> {
+    ) -> impl MaybeFuture<Output = Result<String, GetDescriptorError>> + use<> {
         self.get_descriptor(
             DESCRIPTOR_TYPE_STRING,
             desc_index.get(),
@@ -290,7 +291,7 @@ impl Device {
     ///
     /// ### Platform-specific details
     /// * Not supported on Windows
-    pub fn reset(&self) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub fn reset(&self) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         self.backend.clone().reset()
     }
 
@@ -333,7 +334,7 @@ impl Device {
         &self,
         data: ControlIn,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> + use<> {
         self.backend.clone().control_in(data, timeout)
     }
 
@@ -376,7 +377,7 @@ impl Device {
         &self,
         data: ControlOut,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<(), TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<(), TransferError>> + use<> {
         self.backend.clone().control_out(data, timeout)
     }
 }
@@ -412,7 +413,10 @@ impl Interface {
     ///
     /// You must not have any pending transfers or open `Endpoints` on this interface when changing
     /// the alternate setting.
-    pub fn set_alt_setting(&self, alt_setting: u8) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub fn set_alt_setting(
+        &self,
+        alt_setting: u8,
+    ) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {
         self.backend.clone().set_alt_setting(alt_setting)
     }
 
@@ -455,7 +459,7 @@ impl Interface {
         &self,
         data: ControlIn,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<Vec<u8>, TransferError>> + use<> {
         self.backend.clone().control_in(data, timeout)
     }
 
@@ -494,7 +498,7 @@ impl Interface {
         &self,
         data: ControlOut,
         timeout: Duration,
-    ) -> impl MaybeFuture<Output = Result<(), TransferError>> {
+    ) -> impl MaybeFuture<Output = Result<(), TransferError>> + use<> {
         self.backend.clone().control_out(data, timeout)
     }
 
@@ -895,7 +899,9 @@ impl<EpType: BulkOrInterrupt, Dir: EndpointDirection> Endpoint<EpType, Dir> {
     /// the error and resume use of the endpoint.
     ///
     /// This should not be called when transfers are pending on the endpoint.
-    pub fn clear_halt(&mut self) -> impl MaybeFuture<Output = Result<(), Error>> {
+    pub fn clear_halt(
+        &mut self,
+    ) -> impl MaybeFuture<Output = Result<(), Error>> + use<EpType, Dir> {
         self.backend.clear_halt()
     }
 }

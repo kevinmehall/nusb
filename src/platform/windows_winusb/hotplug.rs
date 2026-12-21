@@ -2,7 +2,7 @@ use std::{
     collections::VecDeque,
     ffi::c_void,
     mem::size_of,
-    ptr::{self, addr_of},
+    ptr,
     sync::Mutex,
     task::{Context, Poll, Waker},
 };
@@ -158,7 +158,7 @@ unsafe extern "system" fn hotplug_callback(
     };
 
     let interface =
-        unsafe { WCStr::from_ptr(addr_of!((*eventdata).u.DeviceInterface.SymbolicLink[0])) };
+        unsafe { WCStr::from_ptr(&raw const (*eventdata).u.DeviceInterface.SymbolicLink[0]) };
 
     let Some(device_instance) =
         get_device_interface_property::<WCString>(interface, DEVPKEY_Device_InstanceId)

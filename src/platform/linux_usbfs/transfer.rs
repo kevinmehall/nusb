@@ -1,6 +1,6 @@
 use std::{
     mem::{self, ManuallyDrop},
-    ptr::{addr_of_mut, null_mut},
+    ptr::null_mut,
     slice,
     time::Instant,
 };
@@ -174,7 +174,7 @@ impl Pending<TransferData> {
     pub fn urb_ptr(&self) -> *mut Urb {
         // Get urb pointer without dereferencing as `TransferData`, because
         // it may be mutably aliased.
-        unsafe { *addr_of_mut!((*self.as_ptr()).urb) }
+        unsafe { *(&raw mut (*self.as_ptr()).urb) }
     }
 }
 

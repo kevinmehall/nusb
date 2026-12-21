@@ -411,14 +411,16 @@ impl<'a> ConfigurationDescriptor<'a> {
     }
 
     /// Iterate all interfaces and alternate settings of this configuration.
-    pub fn interface_alt_settings(&self) -> impl Iterator<Item = InterfaceDescriptor<'a>> {
+    pub fn interface_alt_settings(
+        &self,
+    ) -> impl Iterator<Item = InterfaceDescriptor<'a>> + use<'a> {
         self.descriptors()
             .split_by_type(DESCRIPTOR_TYPE_INTERFACE, DESCRIPTOR_LEN_INTERFACE)
             .map(InterfaceDescriptor)
     }
 
     /// Iterate the interfaces of this configuration, grouping together alternate settings of the same interface.
-    pub fn interfaces(&self) -> impl Iterator<Item = InterfaceDescriptors<'a>> {
+    pub fn interfaces(&self) -> impl Iterator<Item = InterfaceDescriptors<'a>> + use<'a> {
         let mut interfaces = BTreeMap::new();
 
         for intf in self.interface_alt_settings() {
@@ -550,7 +552,7 @@ impl<'a> InterfaceDescriptor<'a> {
     }
 
     /// Get the endpoints of this interface.
-    pub fn endpoints(&self) -> impl Iterator<Item = EndpointDescriptor<'a>> {
+    pub fn endpoints(&self) -> impl Iterator<Item = EndpointDescriptor<'a>> + use<'a> {
         self.descriptors()
             .split_by_type(DESCRIPTOR_TYPE_ENDPOINT, DESCRIPTOR_LEN_ENDPOINT)
             .map(EndpointDescriptor)
