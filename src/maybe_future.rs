@@ -14,6 +14,18 @@ pub trait MaybeFuture: IntoFuture<IntoFuture: NonWasmSend> + NonWasmSend {
     #[cfg(not(target_arch = "wasm32"))]
     fn wait(self) -> Self::Output;
 
+    /// Block waiting for the action to complete
+    ///
+    /// In the browser this suspends the wasm stack with JSPI, so it must be called below a
+    /// `#[wasm_bindgen(jspi)]` export or in a task spawned from one.
+    #[cfg(all(target_arch = "wasm32", feature = "jspi"))]
+    fn wait(self) -> Self::Output
+    where
+        Self: Sized,
+    {
+        crate::platform::block_on(self.into_future())
+    }
+
     /// Apply a function to the output.
     fn map<T: FnOnce(Self::Output) -> R + Unpin + NonWasmSend, R>(self, f: T) -> Map<Self, T>
     where
