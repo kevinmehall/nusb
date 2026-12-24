@@ -14,6 +14,9 @@ mod buffer;
 pub(crate) use buffer::Allocator;
 pub use buffer::Buffer;
 
+pub(crate) mod iso;
+pub use iso::{IsoBuffer, IsoCompletion};
+
 pub(crate) mod internal;
 
 use crate::{descriptors::TransferType, platform};
@@ -131,6 +134,13 @@ impl EndpointType for Interrupt {
     const TYPE: TransferType = TransferType::Interrupt;
 }
 impl BulkOrInterrupt for Interrupt {}
+
+/// Type-level endpoint type: Isochronous
+pub enum Isochronous {}
+impl private::Sealed for Isochronous {}
+impl EndpointType for Isochronous {
+    const TYPE: TransferType = TransferType::Isochronous;
+}
 
 /// A completed transfer returned from [`Endpoint::next_complete`][`crate::Endpoint::next_complete`].
 ///

@@ -8,7 +8,7 @@ use crate::{
     platform,
     transfer::{
         Buffer, BulkOrInterrupt, Completion, ControlIn, ControlOut, Direction, EndpointDirection,
-        EndpointType, In, Out, TransferError,
+        EndpointType, In, IsoBuffer, IsoCompletion, Isochronous, Out, TransferError,
     },
     ActiveConfigurationError, DeviceInfo, Error, ErrorKind, GetDescriptorError, MaybeFuture, Speed,
 };
@@ -919,6 +919,72 @@ impl<EpType: BulkOrInterrupt, Dir: EndpointDirection> Debug for Endpoint<EpType,
     }
 }
 
+/// Methods for isochronous endpoints.
+impl<Dir: EndpointDirection> Endpoint<Isochronous, Dir> {
+    /// Allocate a buffer for transfers of `packets` packets, one for each service interval of the
+    /// endpoint.
+    ///
+    /// `packet_len` is the maximum length of each packet. For an IN endpoint, this must be the most
+    /// the device may send, see
+    /// [`EndpointDescriptor::max_bytes_per_interval`][`crate::descriptors::EndpointDescriptor::max_bytes_per_interval`].
+    ///
+    /// This is a somewhat expensive operation, so allocate the buffers once and use them repeatedly.
+    ///
+    /// ## Panics
+    /// * if `packets` is 0
+    /// * if the length of all packets is greater than `u32::MAX`
+    pub fn allocate(&self, packets: usize, packet_len: usize) -> IsoBuffer {
+        let len = packets.checked_mul(packet_len).expect("length overflow");
+
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            if let Ok(b) = self.backend.allocate(len) {
+                return IsoBuffer::new(b, packets, packet_len);
+            }
+        }
+
+        IsoBuffer::new(Buffer::new(len), packets, packet_len)
+    }
+
+    /// Start a new stream with the next transfer, in the first interval that isn't too soon.
+    ///
+    /// The other transfers follow the previous one without a gap, and fail if they are submitted
+    /// too late for that. After such a failure, call this to continue with a gap.
+    ///
+    /// This is implied for the first transfer on the endpoint, and after
+    /// [`cancel_all`][`Self::cancel_all`].
+    pub fn begin(&mut self) {
+        self.backend.begin_iso()
+    }
+
+    /// Submit a transfer of the packets in the buffer.
+    ///
+    /// Keep several transfers pending, as nothing is transferred in an interval without one, see
+    /// [`begin`][`Self::begin`]. If the transfer can't be submitted, it completes with an error.
+    pub fn submit(&mut self, buf: IsoBuffer) {
+        self.backend.submit_iso(buf)
+    }
+
+    /// Return a `Future` that waits for the next pending transfer to complete, in the order they
+    /// were submitted. It is cancel-safe.
+    pub fn next_complete(
+        &mut self,
+    ) -> impl Future<Output = IsoCompletion> + NonWasmSend + NonWasmSync + '_ {
+        poll_fn(|cx| self.poll_next_complete(cx))
+    }
+
+    /// Poll for a pending transfer completion.
+    pub fn poll_next_complete(&mut self, cx: &mut Context<'_>) -> Poll<IsoCompletion> {
+        self.backend.poll_next_iso_complete(cx)
+    }
+
+    /// Wait for a pending transfer completion, for up to `timeout`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn wait_next_complete(&mut self, timeout: Duration) -> Option<IsoCompletion> {
+        self.backend.wait_next_iso_complete(timeout)
+    }
+}
+
 #[test]
 fn assert_send_sync() {
     use crate::transfer::{Bulk, In, Interrupt, Out};
@@ -930,4 +996,6 @@ fn assert_send_sync() {
     require_send_sync::<Endpoint<Bulk, Out>>();
     require_send_sync::<Endpoint<Interrupt, In>>();
     require_send_sync::<Endpoint<Interrupt, Out>>();
+    require_send_sync::<Endpoint<Isochronous, In>>();
+    require_send_sync::<Endpoint<Isochronous, Out>>();
 }
