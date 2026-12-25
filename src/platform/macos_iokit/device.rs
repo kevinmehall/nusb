@@ -542,11 +542,14 @@ impl MacEndpoint {
         );
     }
 
-    fn make_transfer(&mut self, buffer: Buffer) -> Idle<TransferData> {
-        let mut transfer = self
-            .idle_transfer
+    fn get_transfer(&mut self) -> Idle<TransferData> {
+        self.idle_transfer
             .take()
-            .unwrap_or_else(|| Idle::new(self.inner.clone(), TransferData::new()));
+            .unwrap_or_else(|| Idle::new(self.inner.clone(), TransferData::new()))
+    }
+
+    fn make_transfer(&mut self, buffer: Buffer) -> Idle<TransferData> {
+        let mut transfer = self.get_transfer();
         transfer.put_buffer(buffer, Direction::from_address(self.inner.address));
         transfer
     }

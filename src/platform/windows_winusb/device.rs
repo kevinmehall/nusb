@@ -853,13 +853,17 @@ impl WindowsEndpoint {
         }
     }
 
-    fn make_transfer(&mut self, buffer: Buffer) -> Idle<TransferData> {
-        let mut t = self.idle_transfer.take().unwrap_or_else(|| {
+    fn get_transfer(&mut self) -> Idle<TransferData> {
+        self.idle_transfer.take().unwrap_or_else(|| {
             Idle::new(
                 self.inner.clone(),
                 TransferData::new(self.inner.interface.clone(), self.inner.address),
             )
-        });
+        })
+    }
+
+    fn make_transfer(&mut self, buffer: Buffer) -> Idle<TransferData> {
+        let mut t = self.get_transfer();
         t.set_buffer(buffer);
         t
     }
