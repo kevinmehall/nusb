@@ -45,8 +45,8 @@ use crate::{
         internal::{
             notify_completion, take_completed_from_queue, Idle, Notify, Pending, TransferFuture,
         },
-        request_type, Buffer, Completion, ControlIn, ControlOut, ControlType, Direction, Recipient,
-        TransferError,
+        request_type, Buffer, Completion, ControlIn, ControlOut, ControlType, Direction,
+        IsoCompletion, Recipient, TransferError,
     },
     DeviceInfo, Error, ErrorKind, Speed,
 };
@@ -697,6 +697,13 @@ impl LinuxInterface {
         self: &Arc<Self>,
         descriptor: EndpointDescriptor,
     ) -> Result<LinuxEndpoint, Error> {
+        if descriptor.transfer_type() == crate::descriptors::TransferType::Isochronous {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                "isochronous transfers are not supported on this platform",
+            ));
+        }
+
         let address = descriptor.address();
         let ep_type = descriptor.transfer_type();
         let max_packet_size = descriptor.max_packet_size();
@@ -803,6 +810,15 @@ impl LinuxEndpoint {
             .push_back(self.inner.interface.device.submit(transfer));
     }
 
+    pub(crate) fn submit_iso(
+        &mut self,
+        data: Buffer,
+        packet_lens: impl ExactSizeIterator<Item = u32>,
+    ) {
+        let _ = packet_lens;
+        self.submit_err(data, TransferError::InvalidArgument)
+    }
+
     pub(crate) fn submit_err(&mut self, data: Buffer, error: TransferError) {
         assert_eq!(error, TransferError::InvalidArgument);
         let mut transfer = self.get_transfer();
@@ -822,6 +838,14 @@ impl LinuxEndpoint {
         }
     }
 
+    pub(crate) fn poll_next_iso_complete(&mut self, cx: &mut Context) -> Poll<IsoCompletion> {
+        self.poll_next_complete(cx).map(|c| IsoCompletion {
+            buffer: c.buffer,
+            packet_results: Vec::new(),
+            status: c.status,
+        })
+    }
+
     pub(crate) fn wait_next_complete(&mut self, timeout: Duration) -> Option<Completion> {
         self.inner.notify.wait_timeout(timeout, || {
             take_completed_from_queue(&mut self.pending).map(|mut transfer| {
@@ -829,6 +853,14 @@ impl LinuxEndpoint {
                 self.idle_transfer = Some(transfer);
                 completion
             })
+        })
+    }
+
+    pub(crate) fn wait_next_iso_complete(&mut self, timeout: Duration) -> Option<IsoCompletion> {
+        self.wait_next_complete(timeout).map(|c| IsoCompletion {
+            buffer: c.buffer,
+            packet_results: Vec::new(),
+            status: c.status,
         })
     }
 

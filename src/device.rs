@@ -8,7 +8,7 @@ use crate::{
     platform,
     transfer::{
         Buffer, BulkOrInterrupt, Completion, ControlIn, ControlOut, Direction, EndpointDirection,
-        EndpointType, In, Out, TransferError,
+        EndpointType, In, IsoCompletion, Isochronous, Out, TransferError,
     },
     ActiveConfigurationError, DeviceInfo, Error, ErrorKind, GetDescriptorError, MaybeFuture, Speed,
 };
@@ -919,6 +919,82 @@ impl<EpType: BulkOrInterrupt, Dir: EndpointDirection> Debug for Endpoint<EpType,
     }
 }
 
+/// Methods for isochronous IN endpoints.
+impl Endpoint<Isochronous, In> {
+    /// Begin a transfer of `buf.requested_len() / packet_len` packets, one for each service
+    /// interval of the endpoint.
+    ///
+    /// `packet_len` is the most the device may send in one service interval, see
+    /// [`EndpointDescriptor::max_bytes_per_interval`][`crate::descriptors::EndpointDescriptor::max_bytes_per_interval`].
+    ///
+    /// Keep several transfers pending, as the data of an interval without one is lost. If the
+    /// transfer can't be submitted, it completes with an error.
+    ///
+    /// ## Panics
+    /// * if `buf.requested_len()` is 0, or not a multiple of `packet_len`
+    pub fn submit(&mut self, buf: Buffer, packet_len: usize) {
+        let len = buf.requested_len();
+        assert!(
+            packet_len != 0 && len != 0 && len % packet_len == 0,
+            "the buffer must be a multiple of the packet length"
+        );
+        // Can't truncate, as `packet_len` is at most `len`, which is stored as `u32`.
+        let packets = vec![packet_len as u32; len / packet_len];
+        self.backend.submit_iso(buf, packets.into_iter())
+    }
+}
+
+/// Methods for isochronous OUT endpoints.
+impl Endpoint<Isochronous, Out> {
+    /// Begin a transfer of `packet_lens.len()` packets, one for each service interval of the
+    /// endpoint.
+    ///
+    /// The packets are consecutive in `buf`, with the length of each given by `packet_lens`. The
+    /// lengths may differ, e.g. for a sample rate that isn't a multiple of the packet rate, and
+    /// may be 0. The maximum is
+    /// [`EndpointDescriptor::max_bytes_per_interval`][`crate::descriptors::EndpointDescriptor::max_bytes_per_interval`].
+    ///
+    /// Keep several transfers pending, as nothing is sent in an interval without one. If the
+    /// transfer can't be submitted, it completes with an error.
+    ///
+    /// ## Panics
+    /// * if `packet_lens` is empty, or its sum is not `buf.len()`
+    pub fn submit(&mut self, buf: Buffer, packet_lens: &[usize]) {
+        let sum = packet_lens
+            .iter()
+            .try_fold(0usize, |sum, &len| sum.checked_add(len));
+        assert!(
+            !packet_lens.is_empty() && sum == Some(buf.len()),
+            "the packet lengths must add up to the length of the buffer"
+        );
+        // Can't truncate, as each is at most `buf.len()`, which is stored as `u32`.
+        self.backend
+            .submit_iso(buf, packet_lens.iter().map(|&len| len as u32))
+    }
+}
+
+/// Methods for isochronous endpoints.
+impl<Dir: EndpointDirection> Endpoint<Isochronous, Dir> {
+    /// Return a `Future` that waits for the next pending transfer to complete, in the order they
+    /// were submitted. It is cancel-safe.
+    pub fn next_complete(
+        &mut self,
+    ) -> impl Future<Output = IsoCompletion> + NonWasmSend + NonWasmSync + '_ {
+        poll_fn(|cx| self.poll_next_complete(cx))
+    }
+
+    /// Poll for a pending transfer completion.
+    pub fn poll_next_complete(&mut self, cx: &mut Context<'_>) -> Poll<IsoCompletion> {
+        self.backend.poll_next_iso_complete(cx)
+    }
+
+    /// Wait for a pending transfer completion, for up to `timeout`.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn wait_next_complete(&mut self, timeout: Duration) -> Option<IsoCompletion> {
+        self.backend.wait_next_iso_complete(timeout)
+    }
+}
+
 #[test]
 fn assert_send_sync() {
     use crate::transfer::{Bulk, In, Interrupt, Out};
@@ -930,4 +1006,6 @@ fn assert_send_sync() {
     require_send_sync::<Endpoint<Bulk, Out>>();
     require_send_sync::<Endpoint<Interrupt, In>>();
     require_send_sync::<Endpoint<Interrupt, Out>>();
+    require_send_sync::<Endpoint<Isochronous, In>>();
+    require_send_sync::<Endpoint<Isochronous, Out>>();
 }

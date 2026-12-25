@@ -132,6 +132,63 @@ impl EndpointType for Interrupt {
 }
 impl BulkOrInterrupt for Interrupt {}
 
+/// Type-level endpoint type: Isochronous
+pub enum Isochronous {}
+impl private::Sealed for Isochronous {}
+impl EndpointType for Isochronous {
+    const TYPE: TransferType = TransferType::Isochronous;
+}
+
+/// The result of one packet of an isochronous transfer.
+#[derive(Debug, Clone, Copy)]
+pub struct IsoPacket {
+    /// The length of the packet as submitted, which is the space it takes up in the buffer.
+    pub requested_len: usize,
+
+    /// The number of bytes transferred.
+    pub actual_len: usize,
+
+    /// Status of the packet. Packets fail independently of each other.
+    ///
+    /// If the transfer failed before getting to this packet, this is the error of the transfer.
+    pub status: Result<(), TransferError>,
+}
+
+/// A completed isochronous transfer.
+#[derive(Debug)]
+pub struct IsoCompletion {
+    /// The transfer buffer. For an IN transfer, it is empty if no packet received any data.
+    ///
+    /// Each packet starts [`requested_len`][`IsoPacket::requested_len`] bytes after the previous
+    /// one, so there are gaps after received packets shorter than that: see
+    /// [`packets`][`Self::packets`].
+    pub buffer: Buffer,
+
+    /// The result of each packet.
+    pub packet_results: Vec<IsoPacket>,
+
+    /// Status of the transfer as a whole, e.g. if it was cancelled or the device is gone.
+    pub status: Result<(), TransferError>,
+}
+
+impl IsoCompletion {
+    /// The data transferred by each packet, or its error.
+    pub fn packets(&self) -> impl Iterator<Item = Result<&[u8], TransferError>> {
+        let mut end = 0;
+        self.packet_results.iter().map(move |p| {
+            let start = end;
+            end += p.requested_len;
+            p.status?;
+            if p.actual_len == 0 {
+                return Ok(&[][..]);
+            }
+            self.buffer
+                .get(start..start + p.actual_len.min(p.requested_len))
+                .ok_or(TransferError::Fault)
+        })
+    }
+}
+
 /// A completed transfer returned from [`Endpoint::next_complete`][`crate::Endpoint::next_complete`].
 ///
 /// A transfer can partially complete even in the case of failure or
