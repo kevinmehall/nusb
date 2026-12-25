@@ -207,6 +207,14 @@ pub struct Urb {
     // + variable size array of iso_packet_desc
 }
 
+#[repr(C)]
+#[derive(Debug, Clone, Copy)]
+pub struct IsoPacketDesc {
+    pub length: c_uint,
+    pub actual_length: c_uint,
+    pub status: c_uint,
+}
+
 pub struct Transfer<const OPCODE: Opcode, Input> {
     input: Input,
 }
