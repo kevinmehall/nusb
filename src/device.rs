@@ -695,6 +695,30 @@ pub struct Endpoint<EpType, Dir> {
 
 /// Methods for all endpoints.
 impl<EpType: EndpointType, Dir: EndpointDirection> Endpoint<EpType, Dir> {
+    /// Allocate a buffer for use on this endpoint, zero-copy if possible.
+    ///
+    /// A zero-copy buffer allows the kernel to DMA directly to/from this
+    /// buffer for improved performance. However, because it is not allocated
+    /// with the system allocator, it cannot be converted to a [`Vec`] without
+    /// copying.
+    ///
+    /// This is a somewhat expensive operation, requiring a `mmap` system call,
+    /// so is likely only beneficial for buffers that will be used repeatedly.
+    /// Consider using [`Buffer::new`] for one-off transfers.
+    ///
+    /// This is currently only supported on Linux, falling back to [`Buffer::new`]
+    /// on other platforms, or if the memory allocation fails.
+    pub fn allocate(&self, len: usize) -> Buffer {
+        #[cfg(any(target_os = "linux", target_os = "android"))]
+        {
+            if let Ok(b) = self.backend.allocate(len) {
+                return b;
+            }
+        }
+
+        Buffer::new(len)
+    }
+
     /// Get the endpoint address.
     pub fn endpoint_address(&self) -> u8 {
         self.backend.endpoint_address()
@@ -752,30 +776,6 @@ impl<EpType: BulkOrInterrupt> Endpoint<EpType, In> {
 
 /// Methods for Bulk and Interrupt endpoints.
 impl<EpType: BulkOrInterrupt, Dir: EndpointDirection> Endpoint<EpType, Dir> {
-    /// Allocate a buffer for use on this endpoint, zero-copy if possible.
-    ///
-    /// A zero-copy buffer allows the kernel to DMA directly to/from this
-    /// buffer for improved performance. However, because it is not allocated
-    /// with the system allocator, it cannot be converted to a [`Vec`] without
-    /// copying.
-    ///
-    /// This is a somewhat expensive operation, requiring a `mmap` system call,
-    /// so is likely only beneficial for buffers that will be used repeatedly.
-    /// Consider using [`Buffer::new`] for one-off transfers.
-    ///
-    /// This is currently only supported on Linux, falling back to [`Buffer::new`]
-    /// on other platforms, or if the memory allocation fails.
-    pub fn allocate(&self, len: usize) -> Buffer {
-        #[cfg(any(target_os = "linux", target_os = "android"))]
-        {
-            if let Ok(b) = self.backend.allocate(len) {
-                return b;
-            }
-        }
-
-        Buffer::new(len)
-    }
-
     /// Begin a transfer on the endpoint.
     ///
     /// Submitted transfers are queued and completed in order. Once the transfer
