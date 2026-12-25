@@ -25,7 +25,8 @@ use crate::{
         DESCRIPTOR_TYPE_CONFIGURATION, DESCRIPTOR_TYPE_DEVICE,
     },
     transfer::{
-        Buffer, Completion, ControlIn, ControlOut, ControlType, Direction, Recipient, TransferError,
+        Buffer, Completion, ControlIn, ControlOut, ControlType, Direction, IsoCompletion,
+        Recipient, TransferError,
     },
     DeviceInfo, Error, ErrorKind, MaybeFuture, Speed,
 };
@@ -359,6 +360,13 @@ impl WebusbInterface {
         self: &Arc<Self>,
         descriptor: EndpointDescriptor,
     ) -> Result<WebusbEndpoint, Error> {
+        if descriptor.transfer_type() == crate::descriptors::TransferType::Isochronous {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                "isochronous transfers are not supported on this platform",
+            ));
+        }
+
         let address = descriptor.address();
         let max_packet_size = descriptor.max_packet_size();
 
@@ -490,6 +498,11 @@ impl WebusbEndpoint {
         });
     }
 
+    pub(crate) fn submit_iso(&mut self, buffer: Buffer, packet_lens: impl Iterator<Item = u32>) {
+        let _ = packet_lens;
+        self.submit_err(buffer, TransferError::InvalidArgument)
+    }
+
     pub(crate) fn poll_next_complete(&mut self, cx: &mut Context) -> Poll<Completion> {
         let head = self
             .pending
@@ -518,6 +531,14 @@ impl WebusbEndpoint {
                 Poll::Ready(complete_transfer(buffer, direction, result))
             }
         }
+    }
+
+    pub(crate) fn poll_next_iso_complete(&mut self, cx: &mut Context) -> Poll<IsoCompletion> {
+        self.poll_next_complete(cx).map(|c| IsoCompletion {
+            buffer: c.buffer,
+            packet_results: Vec::new(),
+            status: c.status,
+        })
     }
 
     pub(crate) fn clear_halt(&self) -> impl MaybeFuture<Output = Result<(), Error>> + use<> {

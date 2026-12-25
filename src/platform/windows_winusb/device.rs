@@ -43,7 +43,8 @@ use crate::{
         internal::{
             notify_completion, take_completed_from_queue, Idle, Notify, Pending, TransferFuture,
         },
-        Buffer, Completion, ControlIn, ControlOut, Direction, Recipient, TransferError,
+        Buffer, Completion, ControlIn, ControlOut, Direction, IsoCompletion, Recipient,
+        TransferError,
     },
     DeviceInfo, Error, ErrorKind, MaybeFuture, Speed,
 };
@@ -612,6 +613,13 @@ impl WindowsInterface {
         self: &Arc<Self>,
         descriptor: EndpointDescriptor,
     ) -> Result<WindowsEndpoint, Error> {
+        if descriptor.transfer_type() == crate::descriptors::TransferType::Isochronous {
+            return Err(Error::new(
+                ErrorKind::Unsupported,
+                "isochronous transfers are not supported on this platform",
+            ));
+        }
+
         let address = descriptor.address();
         let max_packet_size = descriptor.max_packet_size();
 
@@ -870,6 +878,11 @@ impl WindowsEndpoint {
         self.pending.push_back(t);
     }
 
+    pub(crate) fn submit_iso(&mut self, buffer: Buffer, packet_lens: impl Iterator<Item = u32>) {
+        let _ = packet_lens;
+        self.submit_err(buffer, TransferError::InvalidArgument)
+    }
+
     pub(crate) fn submit_err(&mut self, buffer: Buffer, err: TransferError) {
         let mut t = self.make_transfer(buffer);
         t.error = Err(err);
@@ -887,6 +900,14 @@ impl WindowsEndpoint {
         }
     }
 
+    pub(crate) fn poll_next_iso_complete(&mut self, cx: &mut Context) -> Poll<IsoCompletion> {
+        self.poll_next_complete(cx).map(|c| IsoCompletion {
+            buffer: c.buffer,
+            packet_results: Vec::new(),
+            status: c.status,
+        })
+    }
+
     pub(crate) fn wait_next_complete(&mut self, timeout: Duration) -> Option<Completion> {
         self.inner.notify.wait_timeout(timeout, || {
             take_completed_from_queue(&mut self.pending).map(|mut transfer| {
@@ -894,6 +915,14 @@ impl WindowsEndpoint {
                 self.idle_transfer = Some(transfer);
                 completion
             })
+        })
+    }
+
+    pub(crate) fn wait_next_iso_complete(&mut self, timeout: Duration) -> Option<IsoCompletion> {
+        self.wait_next_complete(timeout).map(|c| IsoCompletion {
+            buffer: c.buffer,
+            packet_results: Vec::new(),
+            status: c.status,
         })
     }
 

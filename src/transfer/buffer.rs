@@ -11,7 +11,7 @@ pub(crate) enum Allocator {
     Mmap,
 }
 
-/// Buffer for bulk and interrupt transfers.
+/// Buffer for bulk, interrupt and isochronous transfers.
 ///
 /// The fixed-capacity buffer can be backed either by the system allocator or a
 /// platform-specific way of allocating memory for zero-copy transfers.
