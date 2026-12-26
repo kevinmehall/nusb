@@ -209,20 +209,19 @@ impl HubHandle {
         unsafe {
             let ptr = &mut buf as *mut DescriptorRequest;
             let mut overlapped = Overlapped::new()?;
-            let r = DeviceIoControl(
+            let mut bytes_returned = 0;
+            let mut r = DeviceIoControl(
                 raw_handle(&self.0),
                 IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_CONNECTION,
                 ptr as *const c_void,
                 mem::size_of::<DescriptorRequest>() as u32,
                 ptr as *mut c_void,
                 mem::size_of::<DescriptorRequest>() as u32,
-                std::ptr::null_mut(),
+                &mut bytes_returned,
                 &mut overlapped.0,
             );
 
-            assert_eq!(r, FALSE);
-
-            if GetLastError() == ERROR_IO_PENDING {
+            if r == FALSE && GetLastError() == ERROR_IO_PENDING {
                 // Clamp the timeout to avoid overflow. The ioctl itself times out after 5 seconds, so pick something arbitrarily higher.
                 let wait_time_ms = timeout.min(Duration::from_secs(10)).as_millis() as u32;
                 let wait_result = WaitForSingleObject(overlapped.0.hEvent, wait_time_ms) as u32;
@@ -232,19 +231,14 @@ impl HubHandle {
                     }
                     let _ = CancelIo(raw_handle(&self.0));
                 }
-                let mut bytes_returned: u32 = 0;
-                if GetOverlappedResult(
+                r = GetOverlappedResult(
                     raw_handle(&self.0),
                     &overlapped.0,
                     &mut bytes_returned,
                     TRUE,
-                ) == TRUE
-                {
-                    let start = &raw const buf.req.Data[0];
-                    let len = bytes_returned as usize - offset_of!(DescriptorRequest, req.Data);
-                    let vec = slice::from_raw_parts(start, len).to_owned();
-                    return Ok(vec);
-                } else if wait_result == WAIT_TIMEOUT {
+                );
+
+                if r == FALSE && wait_result == WAIT_TIMEOUT {
                     return Err(Error::new_os(
                         ErrorKind::Other,
                         "descriptor request timed out",
@@ -254,16 +248,23 @@ impl HubHandle {
                 }
             }
 
-            let err = GetLastError();
-            debug!("IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_CONNECTION failed: type={descriptor_type} index={descriptor_index} error={err:?}");
-            Err(match err {
-                ERROR_GEN_FAILURE => Error::new_os(
-                    ErrorKind::Other,
-                    "descriptor request failed: device might be suspended.",
-                    err,
-                ),
-                _ => Error::new_os(ErrorKind::Other, "descriptor request failed", err),
-            })
+            if r == FALSE {
+                let err = GetLastError();
+                debug!("IOCTL_USB_GET_DESCRIPTOR_FROM_NODE_CONNECTION failed: type={descriptor_type} index={descriptor_index} error={err:?}");
+                return Err(match err {
+                    ERROR_GEN_FAILURE => Error::new_os(
+                        ErrorKind::Other,
+                        "descriptor request failed: device might be suspended.",
+                        err,
+                    ),
+                    _ => Error::new_os(ErrorKind::Other, "descriptor request failed", err),
+                });
+            }
+
+            let start = &raw const buf.req.Data[0];
+            let len = bytes_returned as usize - offset_of!(DescriptorRequest, req.Data);
+            let vec = slice::from_raw_parts(start, len).to_owned();
+            Ok(vec)
         }
     }
 }
