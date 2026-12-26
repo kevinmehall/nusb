@@ -262,7 +262,12 @@ impl HubHandle {
             }
 
             let start = &raw const buf.req.Data[0];
-            let len = bytes_returned as usize - offset_of!(DescriptorRequest, req.Data);
+            let len = (bytes_returned as usize)
+                .checked_sub(offset_of!(DescriptorRequest, req.Data))
+                .ok_or(Error::new(
+                    ErrorKind::Other,
+                    "descriptor request ioctl returned an invalid length",
+                ))?;
             let vec = slice::from_raw_parts(start, len).to_owned();
             Ok(vec)
         }
