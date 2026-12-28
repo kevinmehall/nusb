@@ -76,10 +76,10 @@
 //! an interface at a time.
 //!
 //! Use the resulting [`Interface`] to perform control transfers or open
-//! an [`Endpoint`] to perform bulk or interrupt transfers. Submitting a
-//! transfer is a non-blocking operation that adds the transfer to an
-//! internal queue for the endpoint. Completed transfers can be popped
-//! from the queue synchronously or asynchronously.
+//! an [`Endpoint`] to perform bulk, interrupt or isochronous transfers.
+//! Submitting a transfer is a non-blocking operation that adds the
+//! transfer to an internal queue for the endpoint. Completed transfers
+//! can be popped from the queue synchronously or asynchronously.
 //!
 //! The [`EndpointRead`][io::EndpointRead] and
 //! [`EndpointWrite`][io::EndpointWrite] types wrap the endpoint and
