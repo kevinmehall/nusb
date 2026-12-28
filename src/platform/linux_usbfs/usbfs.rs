@@ -178,11 +178,11 @@ pub fn reset<Fd: AsFd>(fd: Fd) -> io::Result<()> {
     }
 }
 
-const USBDEVFS_URB_SHORT_NOT_OK: c_uint = 0x01;
-const USBDEVFS_URB_ISO_ASAP: c_uint = 0x02;
-const USBDEVFS_URB_BULK_CONTINUATION: c_uint = 0x04;
-const USBDEVFS_URB_ZERO_PACKET: c_uint = 0x40;
-const USBDEVFS_URB_NO_INTERRUPT: c_uint = 0x80;
+pub const USBDEVFS_URB_SHORT_NOT_OK: c_uint = 0x01;
+pub const USBDEVFS_URB_ISO_ASAP: c_uint = 0x02;
+pub const USBDEVFS_URB_BULK_CONTINUATION: c_uint = 0x04;
+pub const USBDEVFS_URB_ZERO_PACKET: c_uint = 0x40;
+pub const USBDEVFS_URB_NO_INTERRUPT: c_uint = 0x80;
 
 pub const USBDEVFS_URB_TYPE_ISO: c_uchar = 0;
 pub const USBDEVFS_URB_TYPE_INTERRUPT: c_uchar = 1;
