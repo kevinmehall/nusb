@@ -1,4 +1,5 @@
 use std::{
+    alloc::{self, Layout},
     mem::{self, ManuallyDrop},
     ptr::null_mut,
     slice,
@@ -18,8 +19,8 @@ use crate::{
 use super::{
     errno_to_transfer_error,
     usbfs::{
-        Urb, USBDEVFS_URB_TYPE_BULK, USBDEVFS_URB_TYPE_CONTROL, USBDEVFS_URB_TYPE_INTERRUPT,
-        USBDEVFS_URB_TYPE_ISO,
+        IsoPacketDesc, Urb, USBDEVFS_URB_TYPE_BULK, USBDEVFS_URB_TYPE_CONTROL,
+        USBDEVFS_URB_TYPE_INTERRUPT, USBDEVFS_URB_TYPE_ISO,
     },
 };
 
@@ -31,6 +32,8 @@ use super::{
 /// `iso_packet_desc` array.
 pub struct TransferData {
     urb: *mut Urb,
+    /// Number of `iso_packet_desc` allocated behind `urb`
+    iso_capacity: usize,
     capacity: u32,
     allocator: Allocator,
     pub(crate) deadline: Option<Instant>,
@@ -51,20 +54,24 @@ impl TransferData {
         let mut empty = ManuallyDrop::new(Vec::new());
 
         TransferData {
-            urb: Box::into_raw(Box::new(Urb {
-                ep_type,
-                endpoint,
-                status: 0,
-                flags: 0,
-                buffer: empty.as_mut_ptr(),
-                buffer_length: 0,
-                actual_length: 0,
-                start_frame: 0,
-                number_of_packets_or_stream_id: 0,
-                error_count: 0,
-                signr: 0,
-                usercontext: null_mut(),
-            })),
+            urb: alloc_urb(
+                Urb {
+                    ep_type,
+                    endpoint,
+                    status: 0,
+                    flags: 0,
+                    buffer: empty.as_mut_ptr(),
+                    buffer_length: 0,
+                    actual_length: 0,
+                    start_frame: 0,
+                    number_of_packets_or_stream_id: 0,
+                    error_count: 0,
+                    signr: 0,
+                    usercontext: null_mut(),
+                },
+                0,
+            ),
+            iso_capacity: 0,
             capacity: 0,
             allocator: Allocator::Default,
             deadline: None,
@@ -168,6 +175,19 @@ impl TransferData {
             )
         }
     }
+
+    #[allow(dead_code)]
+    #[inline]
+    fn iso_packets(&mut self) -> impl ExactSizeIterator<Item = &mut IsoPacketDesc> {
+        // SAFETY: `urb` is allocated with `iso_capacity` initialized descriptors behind it.
+        unsafe {
+            core::slice::from_raw_parts_mut(
+                self.urb.add(1).cast::<IsoPacketDesc>(),
+                self.iso_capacity,
+            )
+            .into_iter()
+        }
+    }
 }
 
 impl Pending<TransferData> {
@@ -182,7 +202,33 @@ impl Drop for TransferData {
     fn drop(&mut self) {
         unsafe {
             drop(self.take_completion());
-            drop(Box::from_raw(self.urb));
+            free_urb(self.urb, self.iso_capacity);
         }
     }
+}
+
+fn urb_layout(packets: usize) -> Layout {
+    let packets = Layout::array::<IsoPacketDesc>(packets).unwrap();
+    let (layout, offset) = Layout::new::<Urb>().extend(packets).unwrap();
+    debug_assert_eq!(offset, mem::size_of::<Urb>());
+    layout.pad_to_align()
+}
+
+/// Allocate `urb` followed by `packets` zeroed packet descriptors.
+fn alloc_urb(urb: Urb, packets: usize) -> *mut Urb {
+    let layout = urb_layout(packets);
+    // SAFETY: the layout is not empty, and starts with an `Urb`.
+    unsafe {
+        let ptr = alloc::alloc_zeroed(layout).cast::<Urb>();
+        if ptr.is_null() {
+            alloc::handle_alloc_error(layout);
+        }
+        ptr.write(urb);
+        ptr
+    }
+}
+
+/// SAFETY: `urb` must be from `alloc_urb` with the same `packets`, and not be pending.
+unsafe fn free_urb(urb: *mut Urb, packets: usize) {
+    unsafe { alloc::dealloc(urb.cast(), urb_layout(packets)) }
 }
