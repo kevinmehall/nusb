@@ -179,8 +179,15 @@
 //!
 //! `nusb` can be used from WebAssembly in browsers with [WebUSB] support.
 //!
-//! Only the async APIs are available since the browser event loop does not
-//! allow blocking.
+//! By default, only the async APIs are available since the browser event loop
+//! does not allow blocking.
+//!
+//! The experimental `jspi` feature adds [`MaybeFuture::wait`],
+//! [`Endpoint::wait_next_complete`] and [`Endpoint::cancel_all`], using
+//! [JavaScript Promise Integration][jspi] to suspend the calling WebAssembly
+//! stack instead of the event loop. They must be called from an export marked
+//! `#[wasm_bindgen(jspi)]`, in a browser that supports it, and can't be used
+//! with WebAssembly threads.
 //!
 //! `web-sys` considers its WebUSB bindings unstable and [requires the root
 //! crate to opt in][web_sys_unstable]. Put the following in your
@@ -198,6 +205,7 @@
 //! obtain yourself.
 //!
 //! [WebUSB]: https://wicg.github.io/webusb/
+//! [jspi]: https://github.com/WebAssembly/js-promise-integration
 //! [web_sys_unstable]: https://wasm-bindgen.github.io/wasm-bindgen/web-sys/unstable-apis.html
 //!
 //! ## Async support

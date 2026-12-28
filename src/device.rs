@@ -721,8 +721,10 @@ impl<EpType: EndpointType, Dir: EndpointDirection> Endpoint<EpType, Dir> {
     /// completed, partially-completed, or cancelled.
     ///
     /// Platform-specific notes:
-    /// - This is not supported on WebUSB, because [it does not expose a transfer cancellation API](https://github.com/WICG/webusb/issues/25).
-    #[cfg(not(target_arch = "wasm32"))]
+    /// - WebUSB [has no call to cancel a transfer](https://github.com/WICG/webusb/issues/25), so this
+    ///   releases the interface and claims it again, which cancels the transfers of all its endpoints.
+    ///   It requires the `jspi` feature, and blocks while it does this.
+    #[cfg(any(not(target_arch = "wasm32"), feature = "jspi"))]
     pub fn cancel_all(&mut self) {
         self.backend.cancel_all()
     }
@@ -852,7 +854,7 @@ impl<EpType: BulkOrInterrupt, Dir: EndpointDirection> Endpoint<EpType, Dir> {
     /// ## Panics
     ///  * if there are no transfers pending (that is, if [`Self::pending()`]
     ///    would return 0).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(any(not(target_arch = "wasm32"), feature = "jspi"))]
     pub fn wait_next_complete(&mut self, timeout: Duration) -> Option<Completion> {
         self.backend.wait_next_complete(timeout)
     }

@@ -31,7 +31,8 @@ use crate::{
 };
 
 use super::{
-    js_value_to_error, js_value_to_transfer_error, webusb_status_to_nusb_transfer_error, WebFuture,
+    js_value_to_error, js_value_to_transfer_error, webusb_status_to_nusb_transfer_error,
+    SingleThreaded, WebFuture,
 };
 
 impl From<ControlType> for web_sys::UsbRequestType {
@@ -408,7 +409,7 @@ impl Drop for WebusbInterface {
 /// promise.
 enum Pending {
     InFlight {
-        future: JsFuture<JsValue>,
+        future: SingleThreaded<JsFuture<JsValue>>,
         buffer: Buffer,
         direction: Direction,
     },
@@ -484,10 +485,37 @@ impl WebusbEndpoint {
         };
 
         self.pending.push_back(Pending::InFlight {
-            future: JsFuture::from(promise),
+            future: SingleThreaded(JsFuture::from(promise)),
             buffer,
             direction,
         });
+    }
+
+    #[cfg(feature = "jspi")]
+    pub(crate) fn wait_next_complete(&mut self, timeout: Duration) -> Option<Completion> {
+        super::jspi::block_on_timeout(
+            std::future::poll_fn(|cx| self.poll_next_complete(cx)),
+            Some(timeout),
+        )
+    }
+
+    #[cfg(feature = "jspi")]
+    pub(crate) fn cancel_all(&mut self) {
+        let interface = &self.inner.interface;
+        let device = &interface.device.device;
+        let number = interface.interface_number;
+        let alt_setting = interface.get_alt_setting();
+        let result = super::block_on(async {
+            JsFuture::from(device.release_interface(number)).await?;
+            JsFuture::from(device.claim_interface(number)).await?;
+            if alt_setting != 0 {
+                JsFuture::from(device.select_alternate_interface(number, alt_setting)).await?;
+            }
+            Ok::<_, JsValue>(())
+        });
+        if let Err(e) = result {
+            log::warn!("Failed to cancel transfers: {}", js_value_to_error(e));
+        }
     }
 
     pub(crate) fn poll_next_complete(&mut self, cx: &mut Context) -> Poll<Completion> {
@@ -508,7 +536,7 @@ impl WebusbEndpoint {
                 })
             }
             Pending::InFlight { future, .. } => {
-                let result = ready!(Pin::new(future).poll(cx));
+                let result = ready!(Pin::new(&mut future.0).poll(cx));
                 let Some(Pending::InFlight {
                     buffer, direction, ..
                 }) = self.pending.pop_front()

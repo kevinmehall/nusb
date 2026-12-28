@@ -1,6 +1,8 @@
 mod device;
 mod enumeration;
 mod hotplug;
+#[cfg(feature = "jspi")]
+mod jspi;
 
 pub use enumeration::{list_devices, request_device};
 
@@ -8,6 +10,8 @@ pub(crate) use device::WebusbDevice as Device;
 pub(crate) use device::WebusbEndpoint as Endpoint;
 pub(crate) use device::WebusbInterface as Interface;
 pub(crate) use hotplug::WebusbHotplugWatch as HotplugWatch;
+#[cfg(feature = "jspi")]
+pub(crate) use jspi::block_on;
 
 use web_sys::js_sys;
 use web_sys::js_sys::Reflect;
@@ -20,6 +24,15 @@ use web_sys::WorkerGlobalScope;
 
 use crate::error::{Error, ErrorKind};
 use crate::transfer::TransferError;
+
+/// Lets a JS-backed value be `Send` and `Sync` in a module without wasm threads.
+pub(crate) struct SingleThreaded<T>(pub T);
+
+// SAFETY: without atomics there is only one thread.
+#[cfg(not(target_feature = "atomics"))]
+unsafe impl<T> Send for SingleThreaded<T> {}
+#[cfg(not(target_feature = "atomics"))]
+unsafe impl<T> Sync for SingleThreaded<T> {}
 
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
 pub struct DeviceId {
