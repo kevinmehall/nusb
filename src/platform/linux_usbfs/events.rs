@@ -84,6 +84,11 @@ pub(super) fn unregister_fd(fd: BorrowedFd) {
     epoll::delete(epoll_fd, fd).ok();
 }
 
+pub(super) fn modify_fd(fd: BorrowedFd, tag: Tag, flags: EventFlags) {
+    let epoll_fd = EPOLL_FD.get().unwrap();
+    epoll::modify(epoll_fd, fd, tag.as_event_data(), flags).ok();
+}
+
 fn event_loop() {
     let epoll_fd = EPOLL_FD.get().unwrap();
     let mut event_buf = [MaybeUninit::<epoll::Event>::uninit(); 4];

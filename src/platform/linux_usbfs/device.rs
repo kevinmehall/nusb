@@ -5,7 +5,7 @@ use std::{
     io::{Read, Seek},
     mem::ManuallyDrop,
     sync::{
-        atomic::{AtomicU8, Ordering},
+        atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering},
         Arc, Mutex, MutexGuard, Weak,
     },
     task::{Context, Poll},
@@ -76,6 +76,9 @@ pub(crate) struct LinuxDevice {
 
     timerfd: OwnedFd,
     timeouts: Mutex<BTreeMap<TimeoutEntry, ()>>,
+
+    pending_urbs: AtomicUsize,
+    disconnecting: AtomicBool,
 }
 
 impl LinuxDevice {
@@ -181,6 +184,8 @@ impl LinuxDevice {
                 active_config: AtomicU8::new(active_config),
                 timerfd,
                 timeouts: Mutex::new(BTreeMap::new()),
+                pending_urbs: AtomicUsize::new(0),
+                disconnecting: AtomicBool::new(false),
             }
         });
 
@@ -214,43 +219,70 @@ impl LinuxDevice {
 
     fn handle_events(&self) {
         debug!("Handling events for device {}", self.events_id);
-        match usbfs::reap_urb_ndelay(&self.fd) {
-            Ok(urb) => {
-                let transfer_data: *mut TransferData = unsafe { &(*urb) }.usercontext.cast();
+        loop {
+            match usbfs::reap_urb_ndelay(&self.fd) {
+                Ok(urb) => {
+                    self.pending_urbs.fetch_sub(1, Ordering::SeqCst);
+                    let transfer_data: *mut TransferData = unsafe { &(*urb) }.usercontext.cast();
 
-                {
-                    let transfer = unsafe { &*transfer_data };
-                    debug_assert!(transfer.urb_ptr() == urb);
-                    debug!(
-                        "URB {:?} for ep {:x} completed, status={} actual_length={}",
-                        transfer.urb_ptr(),
-                        transfer.urb().endpoint,
-                        transfer.urb().status,
-                        transfer.urb().actual_length
-                    );
+                    {
+                        let transfer = unsafe { &*transfer_data };
+                        debug_assert!(transfer.urb_ptr() == urb);
+                        debug!(
+                            "URB {:?} for ep {:x} completed, status={} actual_length={}",
+                            transfer.urb_ptr(),
+                            transfer.urb().endpoint,
+                            transfer.urb().status,
+                            transfer.urb().actual_length
+                        );
 
-                    if let Some(deadline) = transfer.deadline {
-                        let mut timeouts = self.timeouts.lock().unwrap();
-                        timeouts.remove(&TimeoutEntry { deadline, urb });
-                        self.update_timeouts(timeouts, Instant::now());
+                        if let Some(deadline) = transfer.deadline {
+                            let mut timeouts = self.timeouts.lock().unwrap();
+                            timeouts.remove(&TimeoutEntry { deadline, urb });
+                            self.update_timeouts(timeouts, Instant::now());
+                        }
+                    };
+
+                    // SAFETY: pointer came from submit via kernel and we're now done with it
+                    unsafe { notify_completion::<super::TransferData>(transfer_data) }
+
+                    if !self.disconnecting.load(Ordering::SeqCst) {
+                        break;
                     }
-                };
+                }
+                Err(Errno::AGAIN) => break,
+                Err(Errno::NODEV) => {
+                    if self.pending_urbs.load(Ordering::SeqCst) == 0 {
+                        debug!("Device {} disconnected", self.events_id);
+                        events::unregister_fd(self.fd.as_fd());
+                        break;
+                    }
 
-                // SAFETY: pointer came from submit via kernel and we're now done with it
-                unsafe { notify_completion::<super::TransferData>(transfer_data) }
-            }
-            Err(Errno::AGAIN) => {}
-            Err(Errno::NODEV) => {
-                debug!("Device {} disconnected", self.events_id);
+                    // usb_disconnect() sets USB_STATE_NOTATTACHED before cancelling
+                    // pending URBs, so REAPURBNDELAY can return ENODEV while URBs are
+                    // still in flight and usbdev_poll already reports EPOLLHUP. Switch
+                    // to edge-triggered epoll so the event thread does not spin on
+                    // EPOLLHUP while waiting for the remaining completions.
+                    if !self.disconnecting.swap(true, Ordering::SeqCst) {
+                        debug!(
+                            "Device {} disconnecting with {} pending URBs",
+                            self.events_id,
+                            self.pending_urbs.load(Ordering::Relaxed)
+                        );
+                        events::modify_fd(
+                            self.fd.as_fd(),
+                            events::Tag::Device(self.events_id),
+                            EventFlags::OUT | EventFlags::ET,
+                        );
+                        continue;
+                    }
 
-                // epoll returns events continuously on a disconnected device, and REAPURB
-                // only returns ENODEV after all events are received, so unregister to
-                // keep the event thread from spinning because we won't receive further events.
-                // The drop impl will try to unregister again, but that's ok.
-                events::unregister_fd(self.fd.as_fd());
-            }
-            Err(e) => {
-                error!("Unexpected error {e} from REAPURBNDELAY");
+                    break;
+                }
+                Err(e) => {
+                    error!("Unexpected error {e} from REAPURBNDELAY");
+                    break;
+                }
             }
         }
     }
@@ -485,7 +517,14 @@ impl LinuxDevice {
         unsafe {
             let ep = (*urb).endpoint;
             (*urb).usercontext = pending.as_ptr().cast();
+            self.pending_urbs.fetch_add(1, Ordering::SeqCst);
             if let Err(e) = usbfs::submit_urb(&self.fd, urb) {
+                if self.pending_urbs.fetch_sub(1, Ordering::SeqCst) == 1
+                    && self.disconnecting.load(Ordering::SeqCst)
+                {
+                    debug!("Device {} disconnected", self.events_id);
+                    events::unregister_fd(self.fd.as_fd());
+                }
                 // SAFETY: Transfer was not submitted. We still own the transfer
                 // and can write to the URB and complete it in place of the handler.
                 let u = &mut *urb;
