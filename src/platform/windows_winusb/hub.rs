@@ -309,16 +309,17 @@ impl HubPort {
         #![allow(non_upper_case_globals)]
 
         let info = self.hub_handle.get_node_connection_info(self.port_number)?;
+        // get_node_connection_info_v2 returns ERROR_INVALID_FUNCTION on Windows 7
         let info_v2 = self
             .hub_handle
-            .get_node_connection_info_v2(self.port_number)?;
+            .get_node_connection_info_v2(self.port_number);
 
         const SUPER_PLUS: u32 = DEVICE_IS_OPERATING_AT_SUPER_SPEED_PLUS_OR_HIGHER
             | DEVICE_IS_SUPER_SPEED_PLUS_CAPABLE_OR_HIGHER;
         const SUPER: u32 =
             DEVICE_IS_OPERATING_AT_SUPER_SPEED_OR_HIGHER | DEVICE_IS_SUPER_SPEED_CAPABLE_OR_HIGHER;
 
-        let v2_flags = unsafe { info_v2.Flags.ul };
+        let v2_flags = info_v2.map_or(0, |info| unsafe { info.Flags.ul });
 
         let speed = match info.Speed as USB_DEVICE_SPEED {
             _ if v2_flags & SUPER_PLUS == SUPER_PLUS => Some(Speed::SuperPlus),
